@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大宋空战 - 北宋宫廷画风飞机大战</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: "SimSun", "宋体", serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 0 50px rgba(212, 175, 55, 0.3);
+            border: 3px solid #d4af37;
+        }
+        
+        canvas {
+            display: block;
+            background: linear-gradient(180deg, #0a1628 0%, #1a2a4a 50%, #2a3a5a 100%);
+        }
+        
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #d4af37;
+            font-size: 18px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #d4af37;
+            display: none;
+            z-index: 20;
+            background: rgba(0,0,0,0.85);
+            padding: 40px;
+            border: 2px solid #d4af37;
+            border-radius: 10px;
+        }
+        
+        #gameOver h1 {
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 6px rgba(0,0,0,0.9);
+        }
+        
+        #gameOver p {
+            font-size: 24px;
+            margin-bottom: 30px;
+        }
+        
+        #restartBtn {
+            background: linear-gradient(180deg, #d4af37 0%, #b8941f 100%);
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            color: #1a1a2e;
+            cursor: pointer;
+            border-radius: 5px;
+            font-family: "SimSun", "宋体", serif;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        
+        #restartBtn:hover {
+            background: linear-gradient(180deg, #e4bf47 0%, #c8a42f 100%);
+            transform: scale(1.05);
+        }
+        
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 30;
+            color: #d4af37;
+        }
+        
+        #startScreen h1 {
+            font-size: 56px;
+            margin-bottom: 20px;
+            text-shadow: 4px 4px 8px rgba(0,0,0,0.9);
+            letter-spacing: 10px;
+        }
+        
+        #startScreen .subtitle {
+            font-size: 20px;
+            margin-bottom: 40px;
+            color: #a08030;
+        }
+        
+        #startBtn {
+            background: linear-gradient(180deg, #d4af37 0%, #b8941f 100%);
+            border: none;
+            padding: 20px 60px;
+            font-size: 24px;
+            color: #1a1a2e;
+            cursor: pointer;
+            border-radius: 5px;
+            font-family: "SimSun", "宋体", serif;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        
+        #startBtn:hover {
+            background: linear-gradient(180deg, #e4bf47 0%, #c8a42f 100%);
+            transform: scale(1.05);
+        }
+        
+        .controls {
+            margin-top: 30px;
+            font-size: 14px;
+            color: #888;
+            text-align: center;
+            line-height: 1.8;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="480" height="800"></canvas>
+        <div id="ui">
+            <div>得分: <span id="score">0</span></div>
+            <div>生命: <span id="lives">3</span></div>
+        </div>
+        <div id="gameOver">
+            <h1>游戏结束</h1>
+            <p>最终得分: <span id="finalScore">0</span></p>
+            <button id="restartBtn">重新开始</button>
+        </div>
+        <div id="startScreen">
+            <h1>大宋空战</h1>
+            <div class="subtitle">北宋宫廷画风 · 御前飞行军</div>
+            <button id="startBtn">开始出征</button>
+            <div class="controls">
+                <p>← → 或 A D 移动 | 空格射击</p>
+                <p>驾驭凤凰战机，保卫大宋疆土</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const livesElement = document.getElementById('lives');
+        const gameOverScreen = document.getElementById('gameOver');
+        const finalScoreElement = document.getElementById('finalScore');
+        const startScreen = document.getElementById('startScreen');
+        
+        // 游戏状态
+        let gameRunning = false;
+        let score = 0;
+        let lives = 3;
+        let frameCount = 0;
+        
+        // 玩家战机（凤凰造型）
+        const player = {
+            x: canvas.width / 2 - 30,
+            y: canvas.height - 120,
+            width: 60,
+            height: 80,
+            speed: 5,
+            color: '#d4af37'
+        };
+        
+        // 子弹数组
+        let bullets = [];
+        // 敌人数组
+        let enemies = [];
+        // 粒子效果
+        let particles = [];
+        // 云彩背景
+        let clouds = [];
+        
+        // 按键状态
+        const keys = {};
+        
+        // 初始化云彩
+        function initClouds() {
+            clouds = [];
+            for (let i = 0; i < 5; i++) {
+                clouds.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    width: 80 + Math.random() * 120,
+                    height: 40 + Math.random() * 60,
+                    speed: 0.5 + Math.random() * 1,
+                    opacity: 0.1 + Math.random() * 0.2
+                });
+            }
+        }
+        
+        // 绘制凤凰战机（北宋宫廷风格）
+        function drawPlayer() {
+            ctx.save();
+            ctx.translate(player.x + player.width/2, player.y + player.height/2);
+            
+            // 机身（金色凤凰主体）
+            ctx.fillStyle = '#d4af37';
+            ctx.beginPath();
+            ctx.moveTo(0, -40);
+            ctx.quadraticCurveTo(20, -10, 15, 30);
+            ctx.quadraticCurveTo(0, 40, -15, 30);
+            ctx.quadraticCurveTo(-20, -10, 0, -40);
+            ctx.fill();
+            
+            // 凤冠
+            ctx.fillStyle = '#ff6b6b';
+            ctx.beginPath();
+            ctx.moveTo(0, -40);
+            ctx.lineTo(-8, -55);
+            ctx.lineTo(0, -50);
+            ctx.lineTo(8, -55);
+            ctx.closePath();
+            ctx.fill();
+            
+            // 翅膀（工笔风格线条）
+            ctx.strokeStyle = '#f0d040';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            // 左翼
+            ctx.moveTo(-10, 0);
+            ctx.quadraticCurveTo(-35, -15, -40, 5);
+            ctx.quadraticCurveTo(-30, 20, -15, 15);
+            // 右翼
+            ctx.moveTo(10, 0);
+            ctx.quadraticCurveTo(35, -15, 40, 5);
+            ctx.quadraticCurveTo(30, 20, 15, 15);
+            ctx.stroke();
+            
+            // 翅膀填充
+            ctx.fillStyle = 'rgba(212, 175, 55, 0.3)';
+            ctx.fill();
+            
+            // 尾羽（飘逸感）
+            ctx.strokeStyle = '#e0c030';
+            ctx.lineWidth = 2;
+            for (let i = -2; i <= 2; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * 4, 30);
+                ctx.quadraticCurveTo(i * 8, 50, i * 6, 70);
+                ctx.stroke();
+            }
+            
+            // 火焰喷射效果
+            ctx.fillStyle = `rgba(255, 100, 50, ${0.5 + Math.sin(frameCount * 0.2) * 0.3})`;
+            ctx.beginPath();
+            ctx.moveTo(-8, 40);
+            ctx.lineTo(0, 55 + Math.sin(frameCount * 0.3) * 5);
+            ctx.lineTo(8, 40);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.restore();
+        }
+        
+        // 绘制敌人（不同造型）
+        function drawEnemy(enemy) {
+            ctx.save();
+            ctx.translate(enemy.x + enemy.width/2, enemy.y + enemy.height/2);
+            
+            if (enemy.type === 1) {
+                // 乌鸦型敌人（黑色，凶煞）
+                ctx.fillStyle = '#2a2a3a';
+                ctx.beginPath();
+                ctx.moveTo(0, -20);
+                ctx.quadraticCurveTo(18, 0, 12, 20);
+                ctx.quadraticCurveTo(0, 15, -12, 20);
+                ctx.quadraticCurveTo(-18, 0, 0, -20);
+                ctx.fill();
+                
+                // 红眼
+                ctx.fillStyle = '#ff3333';
+                ctx.beginPath();
+                ctx.arc(-6, -5, 4, 0, Math.PI * 2);
+                ctx.arc(6, -5, 4, 0, Math.PI * 2);
+                ctx.fill();
+                
+            } else if (enemy.type === 2) {
+                // 蝙蝠型敌人（暗紫，妖异）
+                ctx.fillStyle = '#4a3060';
+                ctx.beginPath();
+                ctx.moveTo(0, -15);
+                ctx.lineTo(25, -5);
+                ctx.lineTo(20, 10);
+                ctx.lineTo(0, 5);
+                ctx.lineTo(-20, 10);
+                ctx.lineTo(-25, -5);
+                ctx.closePath();
+                ctx.fill();
+                
+                ctx.fillStyle = '#ff6600';
+                ctx.beginPath();
+                ctx.arc(0, 0, 5, 0, Math.PI * 2);
+                ctx.fill();
+                
+            } else {
+                // 鹫型敌人（褐色，凶猛）
+                ctx.fillStyle = '#6b4423';
+                ctx.beginPath();
+                ctx.moveTo(0, -25);
+                ctx.quadraticCurveTo(20, -10, 18, 15);
+                ctx.quadraticCurveTo(0, 25, -18, 15);
+                ctx.quadraticCurveTo(-20, -10, 0, -25);
+                ctx.fill();
+                
+                // 利喙
+                ctx.fillStyle = '#d4af37';
+                ctx.beginPath();
+                ctx.moveTo(0, -25);
+                ctx.lineTo(4, -35);
+                ctx.lineTo(0, -30);
+                ctx.lineTo(-4, -35);
+                ctx.closePath();
+                ctx.fill();
+            }
+            
+            ctx.restore();
+        }
+        
+        // 绘制子弹
+        function drawBullet(bullet) {
+            // 金色光弹（宫廷风格）
+            const gradient = ctx.createRadialGradient(
+                bullet.x + bullet.width/2, bullet.y + bullet.height/2, 0,
+                bullet.x + bullet.width/2, bullet.y + bullet.height/2, 8
+            );
+            gradient.addColorStop(0, '#ffffff');
+            gradient.addColorStop(0.5, '#d4af37');
+            gradient.addColorStop(1, 'rgba(212, 175, 55, 0)');
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(bullet.x + bullet.width/2, bullet.y + bullet.height/2, 8, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 核心
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(bullet.x + 2, bullet.y, 4, 12);
+        }
+        
+        // 绘制云彩（水墨风格）
+        function drawCloud(cloud) {
+            ctx.save();
+            ctx.globalAlpha = cloud.opacity;
+            ctx.fillStyle = '#c0d0e0';
+            
+            ctx.beginPath();
+            ctx.arc(cloud.x, cloud.y, cloud.width/3, 0, Math.PI * 2);
+            ctx.arc(cloud.x + cloud.width/4, cloud.y - 10, cloud.width/4, 0, Math.PI * 2);
+            ctx.arc(cloud.x - cloud.width/4, cloud.y - 5, cloud.width/4, 0, Math.PI * 2);
+            ctx.arc(cloud.x + cloud.width/6, cloud.y + 5, cloud.width/5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+        }
+        
+        // 绘制粒子效果
+        function drawParticle(particle) {
+            ctx.save();
+            ctx.globalAlpha = particle.life;
+            ctx.fillStyle = particle.color;
+            ctx.beginPath();
+            ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+        
+        // 创建爆炸粒子
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 15; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    size: 3 + Math.random() * 5,
+                    color: color,
+                    life: 1
+                });
+            }
+        }
+        
+        // 更新游戏
+        function update() {
+            if (!gameRunning) return;
+            
+            frameCount++;
+            
+            // 玩家移动
+            if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
+                player.x = Math.max(0, player.x - player.speed);
+            }
+            if (keys['ArrowRight'] || keys['d'] || keys['D']) {
+                player.x = Math.min(canvas.width - player.width, player.x + player.speed);
+            }
+            
+            // 自动射击
+            if (frameCount % 8 === 0) {
+                bullets.push({
+                    x: player.x + player.width/2 - 4,
+                    y: player.y,
+                    width: 8,
+                    height: 12,
+                    speed: 10
+                });
+            }
+            
+            // 更新子弹
+            bullets = bullets.filter(bullet => {
+                bullet.y -= bullet.speed;
+                return bullet.y > -20;
+            });
+            
+            // 生成敌人
+            if (frameCount % 60 === 0) {
+                const type = Math.floor(Math.random() * 3) + 1;
+                enemies.push({
+                    x: Math.random() * (canvas.width - 50),
+                    y: -50,
+                    width: 50,
+                    height: 50,
+                    speed: 2 + Math.random() * 2 + (score / 1000),
+                    type: type,
+                    hp: type
+                });
+            }
+            
+            // 更新敌人
+            enemies = enemies.filter(enemy => {
+                enemy.y += enemy.speed;
+                
+                // 碰撞检测 - 敌人撞玩家
+                if (enemy.x < player.x + player.width &&
+                    enemy.x + enemy.width > player.x &&
+                    enemy.y < player.y + player.height &&
+                    enemy.y + enemy.height > player.y) {
+                    lives--;
+                    livesElement.textContent = lives;
+                    createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, '#d4af37');
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                    return false;
+                }
+                
+                return enemy.y < canvas.height + 50;
+            });
+            
+            // 子弹碰撞检测
+            bullets.forEach((bullet, bIndex) => {
+                enemies.forEach((enemy, eIndex) => {
+                    if (bullet.x < enemy.x + enemy.width &&
+                        bullet.x + bullet.width > enemy.x &&
+                        bullet.y < enemy.y + enemy.height &&
+                        bullet.y + bullet.height > enemy.y) {
+                        
+                        enemy.hp--;
+                        bullets.splice(bIndex, 1);
+                        
+                        if (enemy.hp <= 0) {
+                            const colors = ['#d4af37', '#ff6b6b', '#6b4423'];
+                            createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, colors[enemy.type - 1]);
+                            enemies.splice(eIndex, 1);
+                            score += enemy.type * 100;
+                            scoreElement.textContent = score;
+                        }
+                    }
+                });
+            });
+            
+            // 更新云彩
+            clouds.forEach(cloud => {
+                cloud.y += cloud.speed;
+                if (cloud.y > canvas.height + 100) {
+                    cloud.y = -100;
+                    cloud.x = Math.random() * canvas.width;
+                }
+            });
+            
+            // 更新粒子
+            particles = particles.filter(particle => {
+                particle.x += particle.vx;
+                particle.y += particle.vy;
+                particle.life -= 0.03;
+                particle.size *= 0.95;
+                return particle.life > 0;
+            });
+        }
+        
+        // 绘制游戏
+        function draw() {
+            // 清空画布
+            ctx.fillStyle = 'rgba(10, 22, 40, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制云彩
+            clouds.forEach(drawCloud);
+            
+            // 绘制粒子
+            particles.forEach(drawParticle);
+            
+            // 绘制子弹
+            bullets.forEach(drawBullet);
+            
+            // 绘制敌人
+            enemies.forEach(drawEnemy);
+            
+            // 绘制玩家
+            if (gameRunning) {
+                drawPlayer();
+            }
+        }
+        
+        // 游戏循环
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 游戏结束
+        function gameOver() {
+            gameRunning = false;
+            finalScoreElement.textContent = score;
+            gameOverScreen.style.display = 'block';
+        }
+        
+        // 开始游戏
+        function startGame() {
+            gameRunning = true;
+            score = 0;
+            lives = 3;
+            bullets = [];
+            enemies = [];
+            particles = [];
+            player.x = canvas.width / 2 - 30;
+            scoreElement.textContent = score;
+            livesElement.textContent = lives;
+            gameOverScreen.style.display = 'none';
+            startScreen.style.display = 'none';
+            initClouds();
+        }
+        
+        // 事件监听
+        document.addEventListener('keydown', e => {
+            keys[e.key] = true;
+            if (e.key === ' ' && !gameRunning && startScreen.style.display === 'none') {
+                startGame();
+            }
+        });
+        
+        document.addEventListener('keyup', e => {
+            keys[e.key] = false;
+        });
+        
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+        
+        // 触摸控制（移动端）
+        let touchStartX = 0;
+        canvas.addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+        });
+        
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+            const touchX = e.touches[0].clientX;
+            const diff = touchX - touchStartX;
+            player.x = Math.max(0, Math.min(canvas.width - player.width, player.x + diff * 0.5));
+            touchStartX = touchX;
+        });
+        
+        // 启动
+        initClouds();
+        gameLoop();
+    </script>
+</body>
+</html>
